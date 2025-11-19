@@ -8,6 +8,8 @@ import com.ecommerce_microservice.order.dto.ProductResponse;
 import com.ecommerce_microservice.order.dto.UserResponse;
 import com.ecommerce_microservice.order.model.CartItem;
 import com.ecommerce_microservice.order.repository.CartRepository;
+import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
+import io.github.resilience4j.retry.annotation.Retry;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -22,7 +24,12 @@ public class CartService {
   private final CartRepository cartRepository;
   private final ProductServiceClient productServiceClient;
   private final UserServiceClient userServiceClient;
+  int attempt = 0;
+
+//  @CircuitBreaker(name = "productService", fallbackMethod = "addToCartFallback")
+  @Retry(name = "retryBreaker", fallbackMethod = "addToCartFallback")
   public boolean addToCart(String userId, CartItemRequest request) {
+    System.out.println("Attempt count"+ ++attempt);
     //look for product and user validation
     ProductResponse productResponse = productServiceClient.getProductDetails(request.getProductId());
     if (productResponse == null) {
@@ -56,6 +63,11 @@ public class CartService {
     }
     return true;
   }
+  public boolean addToCartFallback(String userId, CartItemRequest request, Exception exception){
+    exception.printStackTrace();
+    return false;
+  }
+
   @Transactional
   public boolean deleteItemFromCart(String userId, String productId) {
     CartItem cartItem = cartRepository.findByUserIdAndProductId(userId, productId);
